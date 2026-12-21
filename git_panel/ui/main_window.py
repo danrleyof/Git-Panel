@@ -843,6 +843,14 @@ class MainWindow(QMainWindow):
             self.store.save()
         except Exception:  # noqa: BLE001 - na saida nao pode travar
             pass
+        try:
+            from PySide6.QtNetwork import QLocalServer
+
+            from .app import SERVER_NAME
+
+            QLocalServer.removeServer(SERVER_NAME)
+        except Exception:  # noqa: BLE001 - saida nao pode travar por causa do socket
+            pass
         sys.stdout.flush()
         sys.stderr.flush()
         os._exit(0)

@@ -65,6 +65,8 @@ def main() -> int:
         try:
             window.tray.hide() if window.tray is not None else None
             window.hide()
+            server.close()
+            QLocalServer.removeServer(SERVER_NAME)
         finally:
             sys.stdout.flush()
             sys.stderr.flush()
