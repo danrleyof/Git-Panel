@@ -4,6 +4,15 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto adota [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.1.1] - 2026-12-21
+
+### Corrigido
+
+- O socket de instância única (`/tmp/git-panel-single-instance`) é removido ao
+  sair pelo app (X do cabeçalho ou Quit da bandeja), sem deixar arquivo órfão.
+  Um socket de uma execução anterior nunca impede abrir de novo: o app o
+  descarta antes de escutar.
+
 ## [1.1.0] - 2026-12-21
 
 ### Adicionado
@@ -63,5 +72,6 @@ e o projeto adota [Semantic Versioning](https://semver.org/lang/pt-BR/).
   encerra com `os._exit(0)`, sem travar no teardown das threads de rede.
 - `SIGINT`/`SIGTERM` encerram o app imediatamente.
 
+[1.1.1]: https://github.com/danrleyof/Git-Panel/releases/tag/v1.1.1
 [1.1.0]: https://github.com/danrleyof/Git-Panel/releases/tag/v1.1.0
 [1.0.0]: https://github.com/danrleyof/Git-Panel/releases/tag/v1.0.0
