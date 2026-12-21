@@ -513,3 +513,89 @@ def abort_conflict_op(path: str | Path) -> GitResult:
     if state["merge"]:
         return run_git(path, "merge", "--abort")
     return GitResult(args=("rebase", "--abort"), returncode=1, stdout="", stderr="nenhum rebase ou merge em andamento")
+
+
+# --- sugestao de mensagem de commit (Conventional Commits) ---------------
+
+_DOC_EXT = {".md", ".rst", ".adoc"}
+_DOC_NAMES = {"license", "licence", "notice", "changelog", "readme"}
+_BUILD_NAMES = {
+    "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", "makefile",
+    "package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock",
+    "dockerfile", ".gitignore", ".gitattributes", ".dockerignore", ".editorconfig",
+}
+_TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs"}
+_CI_PREFIXES = (".github/",)
+_BUILD_PREFIXES = ("packaging/", "scripts/", "docker/")
+_MAX_LISTED = 3
+
+
+def _path_kind(change_path: str) -> str:
+    norm = change_path.replace("\\", "/").lower()
+    parts = [part for part in norm.split("/") if part]
+    base = parts[-1] if parts else norm
+    stem, dot, ext = base.rpartition(".")
+    ext = f".{ext}" if dot else ""
+    if any(norm.startswith(prefix) for prefix in _CI_PREFIXES):
+        return "ci"
+    if any(norm.startswith(prefix) for prefix in _BUILD_PREFIXES):
+        return "build"
+    if base in _BUILD_NAMES or base.startswith("requirements") or base.endswith((".lock", ".spec")):
+        return "build"
+    if "docs" in parts[:-1] or base in _DOC_NAMES or stem in _DOC_NAMES or ext in _DOC_EXT:
+        return "docs"
+    if any(part.lower() in _TEST_DIRS for part in parts[:-1]):
+        return "test"
+    if stem.startswith("test_") or stem.endswith(("_test", ".test", ".spec")):
+        return "test"
+    return "code"
+
+
+def suggest_commit_message(changes: list[Change]) -> str:
+    """Monta uma mensagem Conventional Commits a partir dos arquivos alterados.
+
+    Ex.: "feat(ui): adiciona commit_edit.py, main_window.py, theme.py (+1)".
+    Sem alteracoes, devolve string vazia.
+    """
+    if not changes:
+        return ""
+    kinds = {_path_kind(change.path) for change in changes}
+    statuses = {change.status.upper() for change in changes}
+    added = any(status in ("A", "??", "??") for status in statuses)
+    deleted = all(status in ("D", "DD") for status in statuses)
+
+    if kinds == {"docs"}:
+        kind = "docs"
+    elif kinds == {"ci"}:
+        kind = "ci"
+    elif kinds == {"build"}:
+        kind = "build"
+    elif kinds == {"test"}:
+        kind = "test"
+    elif "code" in kinds:
+        kind = "refactor" if deleted else "feat"
+    else:
+        kind = "chore"
+
+    paths = [change.path for change in changes]
+    dirs = {str(Path(path).parent) for path in paths}
+    scope = ""
+    if len(dirs) == 1:
+        parent = next(iter(dirs))
+        if parent not in ("", "."):
+            candidate = Path(parent).name
+            # evita escopo redundante: ci(workflows), test(tests), docs(docs), build(packaging)...
+            if candidate.lower() not in {kind, "tests", "test", "docs", "workflows", "packaging", "scripts", "github"}:
+                scope = candidate
+
+    verb = "remove" if deleted else ("adiciona" if added else "atualiza")
+    listed = [Path(path).name if scope else path for path in paths[:_MAX_LISTED]]
+    if len(paths) > _MAX_LISTED:
+        listed_text = ", ".join(listed) + f" (+{len(paths) - _MAX_LISTED})"
+    else:
+        listed_text = ", ".join(listed)
+    prefix = f"{kind}({scope})" if scope else kind
+    message = f"{prefix}: {verb} {listed_text}"
+    if len(message) > 72:
+        message = message[:69].rstrip() + "..."
+    return message

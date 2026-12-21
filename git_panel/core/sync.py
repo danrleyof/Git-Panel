@@ -21,7 +21,7 @@ from .config import (
     RepoEntry,
 )
 from .git_runner import run_git
-from .repo import parse_status_v2
+from .repo import Change, parse_status_v2, suggest_commit_message
 
 STATUS_OK = "ok"
 STATUS_NO_CHANGES = "no_changes"
@@ -342,4 +342,77 @@ def _sync_locked(entry: RepoEntry, auto: AutoSync, now: datetime, at: str) -> Sy
         ahead=after["ahead"],
         behind=after["behind"],
         pushed=True,
+    )
+
+
+# --- commit manual ---------------------------------------------------------
+
+
+def manual_commit(
+    entry: RepoEntry,
+    message: str = "",
+    *,
+    now: datetime | None = None,
+    skip_hooks: bool = False,
+) -> SyncResult:
+    """Faz commit de todas as alteracoes nao ignoradas (git add -A).
+
+    Se `message` vier vazio, a mensagem e gerada a partir dos arquivos alterados
+    (Conventional Commits, ex.: "feat(ui): adiciona main_window.py"). Nunca faz
+    push; para isso use o botao Push ou Commit + Push.
+    """
+    now = now or datetime.now()
+    at = now.isoformat(timespec="seconds")
+    path = entry.path
+    if not Path(path).is_dir():
+        return SyncResult(STATUS_ERROR, f"pasta nao existe: {path}", at)
+    top = run_git(path, "rev-parse", "--show-toplevel")
+    if not top.ok:
+        return SyncResult(STATUS_ERROR, "nao e um repositorio git", at)
+
+    lock = _try_acquire_lock(path)
+    if lock is None:
+        return SyncResult(STATUS_SKIPPED, "ja existe um sync rodando para este repositorio", at)
+    try:
+        return _manual_commit_locked(entry, message, at, skip_hooks)
+    finally:
+        _release_lock(lock)
+
+
+def _manual_commit_locked(entry: RepoEntry, message: str, at: str, skip_hooks: bool) -> SyncResult:
+    path = entry.path
+    info = _refresh_status(path)
+    if info is None:
+        return SyncResult(STATUS_ERROR, "nao consegui ler o status do repositorio", at)
+    changes: list[Change] = list(info["dirty"])
+    if not changes:
+        return SyncResult(STATUS_NO_CHANGES, "nada para commitar", at)
+
+    add = run_git(path, "add", "-A")
+    if not add.ok:
+        return SyncResult(STATUS_ERROR, f"git add falhou: {add.err or add.out}", at)
+    staged = run_git(path, "diff", "--cached", "--quiet")
+    if staged.returncode not in (0, 1):
+        return SyncResult(STATUS_ERROR, f"git diff falhou: {staged.err}", at)
+    if staged.returncode == 0:
+        return SyncResult(STATUS_NO_CHANGES, "nada para commitar", at)
+
+    msg = message.strip() or suggest_commit_message(changes)
+    commit_args = ["commit", "-m", msg]
+    if skip_hooks:
+        commit_args.append("--no-verify")
+    commit = run_git(path, *commit_args, timeout=180)
+    if not commit.ok:
+        return SyncResult(STATUS_ERROR, f"commit falhou: {(commit.err or commit.out).strip()[:500]}", at)
+    sha_res = run_git(path, "rev-parse", "--short", "HEAD")
+    sha = sha_res.out if sha_res.ok else ""
+    after = _refresh_status(path) or info
+    return SyncResult(
+        STATUS_OK,
+        msg,
+        at,
+        actions=[f"commit {sha}: {msg}".strip()],
+        commit=sha,
+        ahead=after["ahead"],
+        behind=after["behind"],
     )

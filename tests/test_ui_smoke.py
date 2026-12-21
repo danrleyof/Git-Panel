@@ -425,5 +425,54 @@ class UiSmokeTests(unittest.TestCase):
             self.assertEqual(notif.call_args.args[3], "error")
 
 
+    def test_commit_field_suggests_message_from_changes(self) -> None:
+        (self.work / "README.md").write_text("# projeto\nlinha base\nmexida\n", encoding="utf-8")
+        (self.work / "novo.py").write_text("print('novo')\n", encoding="utf-8")
+        self.window._refresh_repos(select_path=str(self.work))
+        self.app.processEvents()
+        placeholder = self.window.commit_edit.placeholderText()
+        self.assertTrue(placeholder.startswith("Sugestão: feat:"), placeholder)
+        self.assertIn("README.md", placeholder)
+        self.assertTrue(self.window.btn_commit.isEnabled())
+        self.assertTrue(self.window.btn_commit_push.isEnabled())
+
+    def test_manual_commit_with_typed_message(self) -> None:
+        from tests.git_support import git
+
+        (self.work / "README.md").write_text("# projeto\nlinha base\ncommit manual\n", encoding="utf-8")
+        self.window._refresh_repos(select_path=str(self.work))
+        self.app.processEvents()
+        self.window.commit_edit.setText("feat: commit escrito na tela")
+        self.window.btn_commit.click()
+        self.wait_idle()
+        self.assertEqual(git(self.work, "log", "-1", "--format=%s"), "feat: commit escrito na tela")
+        self.assertEqual(self.window.commit_edit.text(), "")
+        self.assertIn("(nenhuma alteração local)", self.window.changes_list.item(0).text())
+
+    def test_manual_commit_blank_uses_suggestion_and_push_button_combo(self) -> None:
+        from tests.git_support import git
+
+        (self.work / "README.md").write_text("# projeto\nlinha base\nenviar\n", encoding="utf-8")
+        self.window._refresh_repos(select_path=str(self.work))
+        self.app.processEvents()
+        self.window.commit_edit.setText("")
+        self.window.btn_commit_push.click()
+        self.wait_idle()
+        subject = git(self.work, "log", "-1", "--format=%s")
+        self.assertTrue(subject.startswith("docs: atualiza README.md"), subject)
+        self.assertEqual(git(self.bare, "log", "-1", "--format=%s", "main"), subject)
+
+    def test_push_with_uncommitted_changes_is_blocked_with_hint(self) -> None:
+        from tests.git_support import git
+
+        (self.work / "README.md").write_text("# projeto\nlinha base\npush sem commit\n", encoding="utf-8")
+        self.window._refresh_repos(select_path=str(self.work))
+        self.app.processEvents()
+        self.window.btn_push.click()
+        self.wait_idle()
+        self.assertIn("Alterações sem commit", self.window.info_bar.title_label.text())
+        self.assertEqual(git(self.bare, "log", "-1", "--format=%s", "main"), "initial")
+
+
 if __name__ == "__main__":
     unittest.main()

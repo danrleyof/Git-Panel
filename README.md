@@ -30,6 +30,12 @@ ou seguindo o sistema).
   ver branch, `↑` commits não enviados, `↓` não baixados e `●` alterações
   locais; atualizar (fetch), pull (`pull --rebase --autostash`), push (sem
   `--force`) e abrir no GitHub.
+- **Commit manual:** campo de mensagem no card **Principal** com sugestão
+  automática no estilo Conventional Commits gerada pelos arquivos alterados
+  (ex.: `feat(ui): adiciona commit_edit.py, main_window.py`), botões
+  **Commit** (só local, `git add -A`) e **Commit + Push**. Se o campo ficar
+  vazio, vale a sugestão. **Push** com alterações sem commit avisa em vez de
+  enviar nada.
 - **Push automático agendado por projeto:** horário, dias da semana, modo
   `Commit + push` (commita o que não é ignorado com
   `chore(auto-sync): AAAA-MM-DD HH:MM`) ou `Só push`; `pull --rebase` antes do

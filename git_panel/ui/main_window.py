@@ -71,8 +71,9 @@ from ..core.repo import (
     save_resolution,
     switch_branch,
     switch_to_remote_branch,
+    suggest_commit_message,
 )
-from ..core.sync import SyncResult, read_log, run_sync
+from ..core.sync import SyncResult, manual_commit, read_log, run_sync
 from .components import Badge, Card, DayChip, FloatingDock, InfoBar, NavDelegate, ToggleSwitch
 from .diff_view import ConflictEdit, DiffView
 from .effects import install_hover_sheen
@@ -131,6 +132,7 @@ class MainWindow(QMainWindow):
         self.current_pr: dict | None = None
         self._pulls_loaded_for: str | None = None
         self._action_buttons: list[QPushButton] = []
+        self._dirty_changes: list[Any] = []
         self._conflict_buttons: list[QPushButton] = []
         self.commits: list[dict] = []
         self.current_commit: dict | None = None
@@ -362,6 +364,8 @@ class MainWindow(QMainWindow):
             self.btn_refresh,
             self.btn_pull,
             self.btn_push,
+            self.btn_commit,
+            self.btn_commit_push,
             self.btn_save,
             self.btn_run_now,
             self.btn_br_new,
@@ -448,6 +452,24 @@ class MainWindow(QMainWindow):
         actions.addWidget(self.btn_open)
         actions.addStretch(1)
         summary.body.addLayout(actions)
+        commit_row = QHBoxLayout()
+        commit_row.setSpacing(8)
+        self.commit_edit = QLineEdit()
+        self.commit_edit.setPlaceholderText("Mensagem do commit (vazio = sugestão automática)")
+        self.commit_edit.setClearButtonEnabled(True)
+        self.commit_edit.returnPressed.connect(lambda: self._manual_commit(False))
+        self.btn_commit = QPushButton("Commit")
+        self._set_icon(self.btn_commit, "check-circle")
+        self.btn_commit.setToolTip("Commita todas as alterações locais (git add -A) sem enviar")
+        self.btn_commit.clicked.connect(lambda: self._manual_commit(False))
+        self.btn_commit_push = QPushButton("Commit + Push")
+        self._set_icon(self.btn_commit_push, "push")
+        self.btn_commit_push.setToolTip("Commita as alterações locais e envia para a remota")
+        self.btn_commit_push.clicked.connect(lambda: self._manual_commit(True))
+        commit_row.addWidget(self.commit_edit, 1)
+        commit_row.addWidget(self.btn_commit)
+        commit_row.addWidget(self.btn_commit_push)
+        summary.body.addLayout(commit_row)
         lay.addWidget(summary)
 
         # Card: alteracoes locais (lista | diff lado a lado)
@@ -883,6 +905,9 @@ class MainWindow(QMainWindow):
 
     def _clear_details(self) -> None:
         self.name_label.setText("Nenhum repositório selecionado")
+        self._dirty_changes = []
+        self.commit_edit.clear()
+        self.commit_edit.setPlaceholderText("Mensagem do commit (vazio = sugestão automática)")
         self.path_label.setText("")
         self.remote_label.setText("")
         self.status_label.setText("")
@@ -934,6 +959,12 @@ class MainWindow(QMainWindow):
                 badge.hide()
         self.changes_badge.set_badge(str(len(status.dirty)), "accent" if status.dirty else "neutral")
         self.tabs.set_badge(TAB_REPO, str(len(status.dirty)) if status.dirty else "")
+        self._dirty_changes = list(status.dirty)
+        suggestion = suggest_commit_message(status.dirty)
+        if suggestion:
+            self.commit_edit.setPlaceholderText(f"Sugestão: {suggestion}")
+        else:
+            self.commit_edit.setPlaceholderText("Mensagem do commit (vazio = sugestão automática)")
         self.changes_list.blockSignals(True)
         self.changes_list.clear()
         if status.dirty:
@@ -1093,6 +1124,66 @@ class MainWindow(QMainWindow):
         )
         self._refresh_repos(select_path=entry.path)
 
+    def _manual_commit(self, push: bool) -> None:
+        if not self.current_path:
+            return
+        entry = self.store.get(self.current_path)
+        if entry is None:
+            return
+        snapshot = RepoEntry.from_dict(entry.to_dict())
+        message = self.commit_edit.text().strip()
+        skip_hooks = bool(entry.auto_sync.skip_hooks)
+
+        def job():
+            result = manual_commit(snapshot, message, skip_hooks=skip_hooks)
+            pushed = None
+            if push and result.ok:
+                pushed = run_git(snapshot.path, "push", timeout=300)
+            elif push and result.status == "no_changes":
+                # nada novo para commitar, mas pode haver commits locais para enviar
+                pushed = run_git(snapshot.path, "push", timeout=300)
+            return result, pushed
+
+        self._run_worker(job, self._on_commit_done)
+
+    def _on_commit_done(self, payload: Any) -> None:
+        result, pushed = payload
+        push_ok = pushed is not None and pushed.ok
+        push_err = ""
+        if pushed is not None and not pushed.ok:
+            push_err = pushed.err or pushed.out or "erro desconhecido"
+        if result.ok:
+            self.commit_edit.clear()
+            self._append_log(f"commit {result.commit}: {result.detail}")
+            if pushed is None:
+                self._info("success", "Commit criado", f"{result.commit} {result.detail}")
+            elif push_ok:
+                self._append_log(f"push: {pushed.out or 'ok'}")
+                self._info("success", "Commit + Push", f"{result.commit} {result.detail} — enviado")
+            else:
+                self._append_log(f"push falhou: {push_err}")
+                self._info("warn", f"Commit {result.commit} feito, push falhou", push_err)
+            self._refresh_history_current()
+        elif result.status == "no_changes":
+            if pushed is None:
+                self._info("info", "Nada para commitar", "Não há alterações locais")
+            elif push_ok:
+                self._append_log("push (sem commit novo): ok")
+                self._info("success", "Push concluído", "Nada novo para commitar; commits locais enviados")
+            else:
+                self._append_log(f"push falhou: {push_err}")
+                self._info("error", "Push falhou", push_err)
+        else:
+            self._append_log(f"commit falhou: {result.detail}")
+            self._info("error", "Commit falhou", result.detail)
+        self._refresh_repos(select_path=self.current_path)
+        self._update_log()
+
+    def _refresh_history_current(self) -> None:
+        self._history_loaded_for = None
+        if self.tabs.currentIndex() == TAB_HISTORY and self.current_path:
+            self._load_history(self.current_path)
+
     def _manual_action(self, kind: str) -> None:
         if not self.current_path:
             return
@@ -1106,12 +1197,22 @@ class MainWindow(QMainWindow):
                 return kind, run_git(path, "fetch", "--prune", timeout=180)
             if kind == "pull":
                 return kind, run_git(path, "pull", "--rebase", "--autostash", timeout=300)
+            status = inspect_repo(path, entry.remote)
+            if status.dirty and status.ahead == 0:
+                return "push_blocked", status
             return kind, run_git(path, "push", timeout=300)
 
         self._run_worker(job, self._on_manual_done)
 
     def _on_manual_done(self, payload: Any) -> None:
         kind, result = payload
+        if kind == "push_blocked":
+            self._info(
+                "warn",
+                "Alterações sem commit",
+                f"{len(result.dirty)} alteração(ões) local(is): escreva uma mensagem e use Commit ou Commit + Push.",
+            )
+            return
         if result.ok:
             text = result.out or "ok"
             self._append_log(f"{kind}: {text}")
@@ -1987,6 +2088,7 @@ class MainWindow(QMainWindow):
         enabled = not flag and bool(self.current_path)
         for btn in self._action_buttons:
             btn.setEnabled(enabled)
+        self.commit_edit.setEnabled(enabled)
         self.btn_add.setEnabled(not flag)
         self.btn_clone.setEnabled(not flag)
         self.btn_reconnect.setEnabled(not flag)

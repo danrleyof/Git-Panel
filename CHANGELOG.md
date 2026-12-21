@@ -4,6 +4,24 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto adota [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.1.0] - 2026-12-21
+
+### Adicionado
+
+- **Commit manual na tela:** campo de mensagem, botões **Commit**
+  (`git add -A` + commit, sem push) e **Commit + Push** no card Principal.
+- **Sugestão de mensagem** estilo Conventional Commits a partir dos arquivos
+  alterados (`feat`, `docs`, `test`, `build`, `ci`, `refactor`,
+  `chore`, com escopo quando todos os arquivos estão na mesma pasta). Campo
+  vazio usa a sugestão; a sugestão aparece no placeholder enquanto há
+  alterações locais.
+- **Push manual protegido:** com alterações sem commit e nada à frente, o
+  botão Push mostra um aviso ("Alterações sem commit") em vez de não fazer
+  nada. Se houver commits locais, o Push envia normalmente.
+- Testes para a sugestão de mensagem, para o commit manual (mensagem digitada,
+  gerada, arquivos ignorados, detached HEAD, integração com o auto-sync) e
+  para o fluxo na janela.
+
 ## [1.0.0] - 2026-12-21
 
 ### Adicionado
@@ -45,4 +63,5 @@ e o projeto adota [Semantic Versioning](https://semver.org/lang/pt-BR/).
   encerra com `os._exit(0)`, sem travar no teardown das threads de rede.
 - `SIGINT`/`SIGTERM` encerram o app imediatamente.
 
+[1.1.0]: https://github.com/danrleyof/Git-Panel/releases/tag/v1.1.0
 [1.0.0]: https://github.com/danrleyof/Git-Panel/releases/tag/v1.0.0
