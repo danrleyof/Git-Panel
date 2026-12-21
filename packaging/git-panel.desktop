@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Git-Panel
+Comment=Painel Git desktop com GitHub e push automatico agendado
+Exec=git-panel
+Icon=git-panel
+Terminal=false
+Categories=Development;Utility;
+StartupWMClass=git-panel

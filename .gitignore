@@ -1,0 +1,16 @@
+# ambiente e artefatos de build
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+
+# anotacoes locais de desenvolvimento
+context.md
+plano.md
+
+# segredos (nunca versionar)
+token
+*.token
+.env

@@ -1,0 +1,35 @@
+Git-Panel
+---------
+
+The source code in this repository is original work of the Git-Panel
+contributors and is distributed under the MIT License. See LICENSE.
+
+Runtime components (not vendored)
+---------------------------------
+
+Builds and packages rely on these third-party components:
+
+  PySide6 / Qt 6 (LGPL-3.0) — The Qt Company and Qt contributors
+  Python (PSF-2.0) — Python Software Foundation
+  PyInstaller (GPL-2.0-or-later with bootloader exception) — build tooling only
+  Git (GPL-2.0) — invoked as an external command at runtime
+
+The AppImage and the Windows executable bundle the Python interpreter and Qt
+libraries built from PySide6; the corresponding licenses are those of the
+upstream projects.
+
+Assets
+------
+
+The application icon (isometric platform, pads and branch glyph), the SVG icon
+set under git_panel/resources/icons/ and the screenshots under
+docs/screenshots/ are original work of the Git-Panel contributors and are
+covered by the same MIT License. Screenshots use fictional repository names
+and the public GitHub example account octocat.
+
+Trademarks
+----------
+
+GitHub is a trademark of GitHub, Inc. Linux is a trademark of Linus Torvalds.
+Windows is a trademark of Microsoft Corporation. This project is not
+affiliated with or endorsed by any of them.
