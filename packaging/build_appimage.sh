@@ -3,8 +3,11 @@
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-PY="$ROOT/.venv/bin/python"
-PYI="$ROOT/.venv/bin/pyinstaller"
+if [ -x "$ROOT/.venv/bin/python" ]; then
+    PY="$ROOT/.venv/bin/python"
+else
+    PY="$(command -v python3)"
+fi
 mkdir -p "$ROOT/build"
 
 echo "[1/4] icones"
@@ -13,7 +16,7 @@ if [ ! -f "$ROOT/git_panel/resources/icon.png" ] || [ ! -f "$ROOT/git_panel/reso
 fi
 
 echo "[2/4] PyInstaller (onedir)"
-"$PYI" --noconfirm --clean --windowed --name git-panel \
+"$PY" -m PyInstaller --noconfirm --clean --windowed --name git-panel \
     --paths "$ROOT" \
     --distpath "$ROOT/build/dist" --workpath "$ROOT/build/pyi" --specpath "$ROOT/build" \
     --add-data "$ROOT/git_panel/resources:git_panel/resources" \
